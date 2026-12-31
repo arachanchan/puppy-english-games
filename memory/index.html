@@ -1,0 +1,360 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Animal Memory | Puppy English</title>
+<style>
+:root { --ink:#23395b; --bg:#fff6e0; --pic:#f28c38; --word:#2f7fc1; --ok:#2e9e6b; }
+* { box-sizing:border-box; }
+html, body { height:100%; margin:0; }
+body { display:flex; flex-direction:column; height:100dvh; background:var(--bg); color:var(--ink);
+  font-family:"Hiragino Maru Gothic ProN","Arial Rounded MT Bold",ui-rounded,sans-serif; }
+header { display:flex; flex-wrap:wrap; gap:8px 14px; align-items:center; padding:12px 16px 4px; }
+h1 { font-size:22px; margin:0 auto 0 0; }
+header button, select, dialog button { font:inherit; font-size:16px; min-height:44px; padding:0 14px;
+  border:2px solid var(--ink); border-radius:12px; background:#fff; color:var(--ink); cursor:pointer; }
+#restart, dialog button { background:var(--ink); color:#fff; }
+#status { padding:4px 16px; font-size:18px; min-height:34px; display:flex; gap:12px; flex-wrap:wrap; }
+.team { padding:2px 12px; border-radius:99px; border:2px solid transparent; }
+.team.now { border-color:var(--ink); background:#fff; font-weight:bold; }
+#board { flex:1; min-height:0; margin:8px 16px 16px; display:grid; gap:10px; place-content:center; }
+.card { border:0; padding:0; background:none; cursor:pointer; container-type:size;
+  touch-action:manipulation; border-radius:14px; }
+:focus-visible { outline:4px solid var(--ink); outline-offset:2px; }
+.inner { display:block; position:relative; width:100%; height:100%; }
+.open .inner { animation:flip .25s ease-out; }
+@keyframes flip { from { transform:scaleX(.05); } }
+.face { position:absolute; inset:0; display:grid; place-items:center; border-radius:14px; }
+.front, .open .back { visibility:hidden; }
+.open .front { visibility:visible; }
+.back { color:#fff; font-size:34cqmin; font-weight:bold; background:var(--pic); }
+.card.word .back { background:var(--word); font-size:26cqmin; }
+.front { background:#fff; border:4px solid var(--pic); color:var(--ink); font-size:62cqmin; }
+.card.word .front { border-color:var(--word); font-size:20cqw; font-weight:bold; }
+.card.word.long .front { font-size:16cqw; }
+.mark { color:#d0265e; }
+.done .front, .card.word.done .front { border-color:var(--ok); background:#e3f6ec; }
+dialog { border:0; border-radius:20px; padding:28px 36px; text-align:center; color:var(--ink); }
+dialog::backdrop { background:#23395b99; }
+dialog h2 { font-size:34px; margin:0 0 8px; } dialog p { font-size:20px; margin:0 0 20px; }
+@media (max-width:600px) { h1 { width:100%; } header button, select { padding:0 8px; font-size:15px; } }
+@media (prefers-reduced-motion:reduce) { .open .inner { animation:none; } }
+</style>
+</head>
+<body>
+<header>
+  <h1 id="title">🐾 Animal Memory</h1>
+  <select id="theme" aria-label="テーマ">
+    <option value="animals">動物</option><option value="aa">Aa</option><option value="ee">Ee</option><option value="ii">Ii</option><option value="oo">Oo</option><option value="uu">Uu</option><option value="mix">母音ミックス</option>
+  </select>
+  <select id="pairs" aria-label="カードの数">
+    <option value="4">4ペア</option><option value="6" selected>6ペア</option><option value="8">8ペア</option><option value="10">10ペア</option><option value="12">12ペア</option><option value="15">15ペア</option><option value="20">20ペア</option>
+  </select>
+  <select id="teams" aria-label="遊び方">
+    <option value="1">1人で</option><option value="2">2チーム</option>
+  </select>
+  <button id="sound" aria-label="音声" aria-pressed="true">🔊</button>
+  <button id="restart">最初から</button>
+</header>
+<div id="status" aria-live="polite"></div>
+<main id="board"></main>
+<dialog id="result"><h2 id="rTitle"></h2><p id="rText"></p><button id="again">もう一度</button></dialog>
+<script>
+// 単語リスト：1行が1単語です。行を足すと、ゲームに出る単語が増えます。
+// word = 英単語、picture = 絵文字
+const ANIMALS = [
+  { word: "dog",      picture: "🐶" },
+  { word: "cat",      picture: "🐱" },
+  { word: "rabbit",   picture: "🐰" },
+  { word: "bird",     picture: "🐦" },
+  { word: "fish",     picture: "🐟" },
+  { word: "lion",     picture: "🦁" },
+  { word: "elephant", picture: "🐘" },
+  { word: "monkey",   picture: "🐵" },
+  { word: "penguin",  picture: "🐧" },
+  { word: "bear",     picture: "🐻" },
+  { word: "pig",      picture: "🐷" },
+  { word: "cow",      picture: "🐮" },
+  { word: "horse",    picture: "🐴" },
+  { word: "sheep",    picture: "🐑" },
+  { word: "mouse",    picture: "🐭" },
+  { word: "frog",     picture: "🐸" },
+  { word: "tiger",    picture: "🐯" },
+  { word: "panda",    picture: "🐼" },
+  { word: "koala",    picture: "🐨" },
+  { word: "duck",     picture: "🦆" },
+  { word: "chicken",  picture: "🐔" },
+  { word: "snake",    picture: "🐍" },
+  { word: "turtle",   picture: "🐢" },
+  { word: "giraffe",  picture: "🦒" },
+];
+// Aa：短い a の音（apple の a）の単語
+const AA = [
+  { word: "ant",      picture: "🐜" },
+  { word: "cat",      picture: "🐱" },
+  { word: "bat",      picture: "🦇" },
+  { word: "hat",      picture: "🎩" },
+  { word: "cap",      picture: "🧢" },
+  { word: "bag",      picture: "👜" },
+  { word: "map",      picture: "🗺️" },
+  { word: "van",      picture: "🚐" },
+  { word: "pan",      picture: "🍳" },
+  { word: "man",      picture: "👨" },
+  { word: "sad",      picture: "😢" },
+  { word: "crab",     picture: "🦀" },
+  { word: "hand",     picture: "✋" },
+  { word: "flag",     picture: "🚩" },
+  { word: "taxi",     picture: "🚕" },
+  { word: "apple",    picture: "🍎" },
+  { word: "camel",    picture: "🐫" },
+  { word: "panda",    picture: "🐼" },
+  { word: "rabbit",   picture: "🐰" },
+  { word: "candle",   picture: "🕯️" },
+];
+// Ee：短い e の音（egg の e）の単語
+const EE = [
+  { word: "egg",      picture: "🥚" },
+  { word: "bed",      picture: "🛏️" },
+  { word: "red",      picture: "🔴" },
+  { word: "ten",      picture: "🔟" },
+  { word: "pen",      picture: "🖊️" },
+  { word: "hen",      picture: "🐔" },
+  { word: "net",      picture: "🥅" },
+  { word: "leg",      picture: "🦵" },
+  { word: "web",      picture: "🕸️" },
+  { word: "gem",      picture: "💎" },
+  { word: "bell",     picture: "🔔" },
+  { word: "tent",     picture: "⛺" },
+  { word: "nest",     picture: "🪺" },
+  { word: "sled",     picture: "🛷" },
+  { word: "shell",    picture: "🐚" },
+  { word: "dress",    picture: "👗" },
+  { word: "lemon",    picture: "🍋" },
+  { word: "melon",    picture: "🍈" },
+  { word: "pencil",   picture: "✏️" },
+  { word: "elephant", picture: "🐘" },
+];
+// Ii：短い i の音（pig の i）の単語
+const II = [
+  { word: "pig",      picture: "🐷" },
+  { word: "six",      picture: "6️⃣" },
+  { word: "pin",      picture: "📌" },
+  { word: "win",      picture: "🏆" },
+  { word: "fish",     picture: "🐟" },
+  { word: "ship",     picture: "🚢" },
+  { word: "lips",     picture: "👄" },
+  { word: "milk",     picture: "🥛" },
+  { word: "ring",     picture: "💍" },
+  { word: "gift",     picture: "🎁" },
+  { word: "sick",     picture: "🤒" },
+  { word: "swim",     picture: "🏊" },
+  { word: "wink",     picture: "😉" },
+  { word: "sing",     picture: "🎤" },
+  { word: "chick",    picture: "🐤" },
+  { word: "brick",    picture: "🧱" },
+  { word: "squid",    picture: "🦑" },
+  { word: "witch",    picture: "🧙‍♀️" },
+  { word: "hippo",    picture: "🦛" },
+  { word: "shrimp",   picture: "🦐" },
+];
+// Oo：短い o の音（octopus の o）の単語
+const OO = [
+  { word: "ox",       picture: "🐂" },
+  { word: "fox",      picture: "🦊" },
+  { word: "box",      picture: "📦" },
+  { word: "dog",      picture: "🐶" },
+  { word: "log",      picture: "🪵" },
+  { word: "hot",      picture: "🥵" },
+  { word: "pot",      picture: "🍲" },
+  { word: "top",      picture: "🔝" },
+  { word: "lock",     picture: "🔒" },
+  { word: "rock",     picture: "🪨" },
+  { word: "frog",     picture: "🐸" },
+  { word: "stop",     picture: "🛑" },
+  { word: "shop",     picture: "🏪" },
+  { word: "doll",     picture: "🪆" },
+  { word: "socks",    picture: "🧦" },
+  { word: "clock",    picture: "🕒" },
+  { word: "rocket",   picture: "🚀" },
+  { word: "bottle",   picture: "🍼" },
+  { word: "dolphin",  picture: "🐬" },
+  { word: "octopus",  picture: "🐙" },
+];
+// Uu：短い u の音（cup の u）の単語
+const UU = [
+  { word: "up",       picture: "⬆️" },
+  { word: "cup",      picture: "☕" },
+  { word: "bus",      picture: "🚌" },
+  { word: "sun",      picture: "🌞" },
+  { word: "bug",      picture: "🐛" },
+  { word: "nut",      picture: "🥜" },
+  { word: "run",      picture: "🏃" },
+  { word: "cut",      picture: "✂️" },
+  { word: "tub",      picture: "🛁" },
+  { word: "hug",      picture: "🤗" },
+  { word: "hut",      picture: "🛖" },
+  { word: "duck",     picture: "🦆" },
+  { word: "drum",     picture: "🥁" },
+  { word: "plug",     picture: "🔌" },
+  { word: "puppy",    picture: "🐶" },
+  { word: "truck",    picture: "🚚" },
+  { word: "brush",    picture: "🖌️" },
+  { word: "skunk",    picture: "🦨" },
+  { word: "thumb",    picture: "👍" },
+  { word: "umbrella", picture: "☂️" },
+];
+// テーマ：title = 画面の題名、mark = 単語の中で最初の1つだけ色をつける文字（なければ空）
+const THEMES = {
+  animals: { title: "🐾 Animal Memory", words: ANIMALS, mark: "" },
+  aa:      { title: "🍎 Aa Memory", words: AA, mark: "a" },
+  ee:      { title: "🥚 Ee Memory", words: EE, mark: "e" },
+  ii:      { title: "🐷 Ii Memory", words: II, mark: "i" },
+  oo:      { title: "🐙 Oo Memory", words: OO, mark: "o" },
+  uu:      { title: "☂️ Uu Memory",     words: UU,      mark: "u" },
+  // mix = 混ぜるテーマ。それぞれから同じくらいの数の単語が出る
+  mix:     { title: "🌈 Vowel Mix",     mix: ["aa", "ee", "ii", "oo", "uu"] },
+};
+</script>
+<script>
+const $ = id => document.getElementById(id);
+const NAMES = ["🔴 Red", "🔵 Blue"];
+let cards, first, locked, found, tries, scores, turn, total, timer, soundOn = true;
+
+function shuffle(a) {
+  for (let i = a.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]];
+  }
+  return a;
+}
+function speak(text) {
+  if (!soundOn || !("speechSynthesis" in window)) return;
+  speechSynthesis.cancel();
+  const u = new SpeechSynthesisUtterance(text);
+  u.lang = "en-US"; u.rate = 0.8;
+  const voices = speechSynthesis.getVoices();
+  const v = voices.find(v => v.name.startsWith("Samantha")) || voices.find(v => /^en[-_]US/.test(v.lang));
+  if (v) u.voice = v;
+  speechSynthesis.speak(u);
+}
+function start() {
+  clearTimeout(timer);
+  if ($("result").open) $("result").close();
+  first = null; locked = false; found = 0; tries = 0; scores = [0, 0]; turn = 0;
+  const theme = THEMES[$("theme").value];
+  $("title").textContent = theme.title;
+  const words = pickWords(theme, +$("pairs").value);
+  total = words.length;
+  cards = shuffle(words.flatMap(w => [{ ...w, type: "pic" }, { ...w, type: "word" }]));
+  $("board").replaceChildren(...cards.map((c, i) => {
+    const b = document.createElement("button");
+    b.className = "card " + c.type + (c.word.length > 6 ? " long" : "");
+    b.innerHTML = '<span class="inner" aria-hidden="true"><span class="face back"></span><span class="face front"></span></span>';
+    b.querySelector(".back").textContent = c.type === "pic" ? "🐾" : "ABC";
+    b.querySelector(".front").append(c.type === "pic" ? c.picture : wordText(c.word, c.mark));
+    b.onclick = () => flip(c);
+    c.el = b; c.n = i + 1; label(c);
+    return b;
+  }));
+  layout(); showStatus();
+}
+// n 個の単語を選ぶ。ミックスでは各テーマから順番に取り、同じ絵は2回使わない
+function pickWords(theme, n) {
+  const groups = shuffle((theme.mix ? theme.mix.map(k => THEMES[k]) : [theme])
+    .map(t => shuffle(t.words.map(w => ({ ...w, mark: t.mark })))));
+  const picked = [], used = new Set();
+  while (picked.length < n && groups.some(g => g.length)) {
+    for (const g of groups) {
+      if (picked.length === n) break;
+      while (g.length && used.has(g[g.length - 1].picture)) g.pop();
+      if (!g.length) continue;
+      const w = g.pop();
+      used.add(w.picture); picked.push(w);
+    }
+  }
+  return picked;
+}
+// 単語の中で最初に出る mark の文字だけに色をつける
+function wordText(word, mark) {
+  const box = document.createElement("span");
+  const i = mark ? word.indexOf(mark) : -1;
+  if (i < 0) { box.append(word); return box; }
+  const m = document.createElement("span");
+  m.className = "mark"; m.textContent = mark;
+  box.append(word.slice(0, i), m, word.slice(i + mark.length));
+  return box;
+}
+function label(c) {
+  const kind = c.type === "pic" ? "絵" : "単語";
+  c.el.setAttribute("aria-label", `${c.n}番 ${kind}のカード` + (c.open ? ` ${c.word}` : " 裏向き"));
+}
+function setOpen(c, on) { c.open = on; c.el.classList.toggle("open", on); label(c); }
+function flip(c) {
+  if (c.done) return speak(c.word);
+  if (locked || c.open) return;
+  setOpen(c, true); speak(c.word);
+  if (!first) { first = c; return; }
+  const a = first; first = null; tries++; locked = true;
+  if (a.word === c.word) {
+    a.done = c.done = true; found++; scores[turn]++;
+    a.el.classList.add("done"); c.el.classList.add("done");
+    locked = false;
+    if (found === total) timer = setTimeout(finish, 1200);
+  } else {
+    timer = setTimeout(() => {
+      setOpen(a, false); setOpen(c, false); locked = false;
+      if ($("teams").value === "2") turn = 1 - turn;
+      showStatus();
+    }, 1600);
+  }
+  showStatus();
+}
+function showStatus() {
+  if ($("teams").value === "2") {
+    $("status").replaceChildren(...NAMES.map((n, i) => {
+      const s = document.createElement("span");
+      s.className = "team" + (i === turn ? " now" : "");
+      s.textContent = `${n} ${scores[i]}` + (i === turn ? " ← 番です" : "");
+      return s;
+    }));
+  } else $("status").textContent = `見つけたペア ${found} / ${total}　めくった回数 ${tries}`;
+}
+function finish() {
+  if ($("teams").value === "2") {
+    const [r, b] = scores;
+    $("rTitle").textContent = r === b ? "It's a tie!" : `${NAMES[r > b ? 0 : 1]} wins!`;
+    $("rText").textContent = `${NAMES[0]} ${r}　${NAMES[1]} ${b}`;
+  } else {
+    $("rTitle").textContent = "Great job! 🎉";
+    $("rText").textContent = `${tries}回で全部見つけました`;
+  }
+  $("result").showModal(); speak($("teams").value === "2" ? "Good game!" : "Great job!");
+}
+// 画面に全部のカードが収まる、いちばん大きい並べ方を選ぶ
+function layout() {
+  const b = $("board"), gap = 10, n = cards.length;
+  const W = document.body.clientWidth - 32, H = b.clientHeight;
+  let best = { w: 0 };
+  for (let c = 2; c <= n; c++) {
+    if (n % c) continue;
+    const r = n / c, w = Math.min((W - gap * (c - 1)) / c, (H - gap * (r - 1)) / r * 0.85, 240);
+    if (w > best.w) best = { w, c, r };
+  }
+  if (!best.c) return;
+  b.style.gridTemplateColumns = `repeat(${best.c}, ${best.w}px)`;
+  b.style.gridTemplateRows = `repeat(${best.r}, ${best.w / 0.85}px)`;
+}
+addEventListener("resize", layout);
+$("theme").onchange = $("pairs").onchange = $("teams").onchange = $("restart").onclick = $("again").onclick = start;
+$("sound").onclick = () => {
+  soundOn = !soundOn;
+  if (!soundOn && "speechSynthesis" in window) speechSynthesis.cancel();
+  $("sound").textContent = soundOn ? "🔊" : "🔇";
+  $("sound").setAttribute("aria-pressed", soundOn);
+};
+// 声の一覧は読み込みに時間がかかるので、先に呼んでおく
+if ("speechSynthesis" in window) speechSynthesis.getVoices();
+start();
+</script>
+</body>
+</html>
